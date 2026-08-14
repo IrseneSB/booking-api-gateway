@@ -10,65 +10,69 @@
 
 This is **not** a "learn PHP" assignment. You are not expected to come out of this able to write Laravel from scratch. What you need to understand is the **contract between layers**: a client sends a GraphQL query, the gateway resolves it, and somewhere underneath, a REST call goes out to `booking-service` (the Bun.js API you built and secured in Weeks 2–4) and a JSON response comes back. Everything in this repo exists to make that one round trip legible.
 
-Before writing anything, read `README.md` and walk through the four files it points you to (`resource.graphql` → `ResourceQuery.php` → `ResourceService.php` → `NetworkHandler.php`). Run the example query in GraphiQL and watch it actually hit your `booking-service` instance. Once you can explain what happens between you pressing "run" in GraphiQL and a row coming back from `booking-service`'s database, you're ready to start.
+Before writing anything, read `README.md` in full, including the "Auth — how `@guard` actually works here" section, and walk through these files in order: `resource.graphql` → `ResourceQuery.php` → `ResourceService.php` → `NetworkHandler.php`, then `auth.graphql` → `AuthMutator.php` → `AuthQuery.php` → `AppServiceProvider.php`. Run the working examples in GraphiQL — `ListResources`, `SignUp`, and `Me` (with and without a token) — against your own `booking-service` instance. Once you can explain what happens between you pressing "run" in GraphiQL and a row coming back from `booking-service`'s database — and separately, what happens when `@guard` rejects an unauthenticated `Me` call before your resolver even runs — you're ready to start.
 
-Your `booking-service` fork already has its own auth (`/auth/signup`, `/auth/signin`, JWT-protected `/bookings/*`) from Week 4 — there is no separate `auth-service` here. The gateway does not re-implement auth; it passes the caller's token through to `booking-service` and lets `booking-service` be the one that says yes or no. This mirrors how the real gateways work, minus the shared auth-service — see "Note on auth" below for why.
+Your `booking-service` fork already has its own auth (`/auth/signup`, `/auth/signin`, JWT-protected `/bookings/*`) from Week 4 — there is no separate `auth-service` here. The gateway doesn't issue tokens or own a users table; it verifies the same JWT `booking-service` signs (shared `JWT_SECRET`) so `@guard` can genuinely reject bad requests, and it also forwards that token on to `booking-service` for every downstream call, which independently enforces its own rules. See "Note on auth" below for why there's no separate service.
 
 ## What you're building
 
-The `Booking` domain, end to end, following the exact same four-layer pattern as the `Resource` example — proxying to the same `booking-service` REST API you already built and secured:
+Two things, both extending patterns already demonstrated in this repo:
 
-| REST (booking-service, from Week 3/4) | GraphQL field you add |
-|---|---|
-| `POST /auth/signup` | `SignUp` mutation |
-| `POST /auth/signin` | `SignIn` mutation (returns the JWT the client uses for everything below) |
-| `POST /bookings` | `CreateBooking` mutation |
-| `PUT /bookings/:id` | `UpdateBooking` mutation |
-| `PATCH /bookings/:id/cancel` | `CancelBooking` mutation |
-| `GET /bookings` (filterable by `resource_id`, `status`, `from`/`to`) | `ListBookings` query |
-| `GET /bookings/:id` | `GetBooking` query |
-| `GET /availability?type=...&from=...&to=...` | `CheckAvailability` query |
+**1. `SignIn`** — the one piece of the auth example left unbuilt. `SignUp` is done (`auth.graphql`, `AuthMutator@signUp`, `AuthService@signUp`); `SignIn` is the same shape, proxying to `booking-service POST /auth/signin`. Add `AuthService@signIn()` and `AuthMutator@signIn()`, and a `SignIn` field in `auth.graphql` — no `@guard` on it, obviously, since you don't have a token yet when you're signing in.
 
-You do not need to touch `booking-service` itself — if your Week 3/4/4-auth booking-service isn't fully working, coordinate with whoever owns it in your cohort, or point `BOOKING_SERVICE_URL` at a working teammate's instance for this assignment.
+**2. The `Booking` domain**, end to end, following the exact same four-layer pattern as `Resource` — proxying to the same `booking-service` REST API you already built and secured:
+
+| REST (booking-service, from Week 3/4) | GraphQL field you add | Guarded? |
+|---|---|---|
+| `POST /bookings` | `CreateBooking` mutation | yes |
+| `PUT /bookings/:id` | `UpdateBooking` mutation | yes |
+| `PATCH /bookings/:id/cancel` | `CancelBooking` mutation | yes |
+| `GET /bookings` (filterable by `resource_id`, `status`, `from`/`to`) | `ListBookings` query | yes |
+| `GET /bookings/:id` | `GetBooking` query | yes |
+| `GET /availability?type=...&from=...&to=...` | `CheckAvailability` query | no |
+
+Unlike the auth pass-through you built in `booking-service` itself, you now have a genuinely working `@guard` here — use it. Put `@guard` on every Booking field above except `CheckAvailability`, the same way `Me` does in `auth.graphql`. Lighthouse will reject an unauthenticated call with an `Unauthenticated` error before `BookingQuery`/`BookingMutator` ever runs.
+
+You do not need to touch `booking-service` itself — if your Week 3/4 booking-service isn't fully working, coordinate with whoever owns it in your cohort, or point `BOOKING_SERVICE_URL` at a working teammate's instance for this assignment.
 
 ## Requirements
 
-**Schema** — add `graphql/entities/booking.graphql`. Define a `Booking` type matching the entity from the booking-service assignment (`id`, `uuid`, `resource_id`, `user_id`, `start_time`, `end_time`, `status`, `created_at`, `updated_at` — note `booked_by` became `user_id` in Week 4), plus every query/mutation field from the table above with proper argument types.
-
-Note that `@guard` in this skeleton would check *Laravel's* auth state, which we've deliberately left unconfigured — nothing here logs a Laravel user in. Don't reach for `@guard` on the Booking fields; enforcement is `booking-service`'s job, not the gateway's — see "Auth pass-through" below.
+**Schema** — add `graphql/entities/booking.graphql`. Define a `Booking` type matching the entity from the booking-service assignment (`id`, `uuid`, `resource_id`, `user_id`, `start_time`, `end_time`, `status`, `created_at`, `updated_at` — note `booked_by` became `user_id` in Week 4), plus every query/mutation field from the table above with proper argument types and `@guard` where noted.
 
 **Service** — add `app/Services/BookingService.php`. One method per downstream endpoint, same shape as `ResourceService`. This class knows REST paths and payload shapes; it must not contain validation or business logic — that already lives in `booking-service`.
 
-**Auth pass-through** — add `app/Services/AuthService.php` with `signUp()`/`signIn()` calling `POST /auth/signup` / `POST /auth/signin`. For every other Booking call, the client sends `Authorization: Bearer <token>` on the GraphQL request; `NetworkHandler` already forwards that header untouched to `booking-service` — you don't need to write any JWT verification code in this repo. If the token is missing/expired/invalid, `booking-service` returns a 401, and `NetworkHandler` turns that into a `GraphQLException` your resolver lets propagate.
+**Auth** — extend `app/Services/AuthService.php` with `signIn()`, and `app/GraphQL/Mutations/AuthMutator.php` with a `signIn()` resolver, mirroring `signUp()`. `NetworkHandler` already forwards whatever bearer token the client sends to `booking-service` on every request — you don't need to touch it.
 
 **Resolvers** — add `app/GraphQL/Queries/BookingQuery.php` and `app/GraphQL/Mutations/BookingMutator.php`. Each method: take `$args`, call the Service, return data shaped to match your GraphQL type. Wrap failures in `GraphQLException` where a clean client-facing error message matters (e.g. booking not found, overlapping booking) rather than letting a raw REST error leak through.
 
-**Wiring** — point each schema field at its resolver with `@field(resolver: "BookingQuery@method")` / `@field(resolver: "BookingMutator@method")`, same as `resource.graphql` does.
+**Wiring** — point each schema field at its resolver with `@field(resolver: "BookingQuery@method")` / `@field(resolver: "BookingMutator@method")`, same as `resource.graphql` and `auth.graphql` do.
 
-**Verification** — run every query/mutation from GraphiQL against your `booking-service` instance: sign up, sign in, use the returned token to create/list/cancel a booking, and confirm an unauthenticated or expired-token request comes back as a clean GraphQL error, not a 500. Also confirm a cancelled booking can't be edited further (`booking-service` should already reject this — you're just proving the error surfaces correctly through the gateway).
+**Verification** — from GraphiQL: sign up (or reuse an existing user), sign in, take the returned token, set it as the `Authorization: Bearer <token>` header, and confirm `Me` resolves. Then create/list/cancel a booking with that header set, and confirm a cancelled booking can't be edited further (`booking-service` should already reject this — you're proving the error surfaces cleanly through the gateway). Finally, remove the header and confirm every guarded Booking field now returns `Unauthenticated` — from `@guard`, before your resolver code even runs — rather than reaching `booking-service` at all.
 
 ## Note on auth
 
-You might expect a separate `auth-service` at this point — the real Greep gateways do call a shared one. We're not doing that here: your `booking-service` fork already owns its own auth (its own JWT secret, its own users table), so there's nothing shared to centralize yet. Splitting auth into its own service only pays off once multiple services need to trust the *same* identity — that's a future assignment. For now, treat the gateway as a dumb pipe for the token: it never inspects or verifies the JWT itself, it just forwards it and trusts `booking-service`'s 401.
+You might expect a separate `auth-service` at this point — the real Greep gateways do call a shared one. We're not doing that here: your `booking-service` fork already owns its own auth (its own JWT secret, its own users table), so there's nothing shared to centralize yet. Splitting auth into its own service only pays off once multiple services need to trust the *same* identity — that's a future assignment. For now, the gateway verifies the same token `booking-service` issues (so `@guard` works locally, without a round trip) and also forwards it downstream (so `booking-service` still enforces its own rules independently — defense in depth, not redundancy for its own sake).
 
 ## Deliverables
 
-1. A PR into `main` with the files above (schema, `BookingService`, `AuthService`, query resolver, mutation resolver).
-2. In the PR description: the exact GraphQL mutations/queries you ran in GraphiQL to prove each field works, in order (sign up → sign in → create booking using the token → list bookings → cancel → confirm 401 without a token), with example variables — no screenshots needed, paste the query text.
-3. Be ready to explain, live: what happens between GraphiQL and the database row, why the resolver never calls `Http::` directly, and why the gateway doesn't verify the JWT itself.
+1. A PR into `main` with the files above (`booking.graphql`, `BookingService`, `AuthService::signIn`, `AuthMutator::signIn`, `BookingQuery`, `BookingMutator`).
+2. In the PR description: the exact GraphQL mutations/queries you ran in GraphiQL to prove each field works, in order (sign in → `Me` with token → create booking → list bookings → cancel → confirm `Unauthenticated` without a token), with example variables — no screenshots needed, paste the query text.
+3. Be ready to explain, live: what happens between GraphiQL and the database row, why the resolver never calls `Http::` directly, and why both the gateway *and* `booking-service` check the token instead of just one of them.
 
 ## Bonus
 
 - `CheckAvailability` implemented against `GET /availability` with proper `from`/`to`/`type` args.
 - A custom Lighthouse error formatter so a `booking-service` 409 (overlapping booking) reaches the client as a distinct GraphQL error code instead of a generic message.
+- A custom Lighthouse error formatter that turns Laravel's default `Unauthenticated` message into something that names which field was guarded.
 
 ## Learning Resources
 
 - **Lighthouse docs** — https://lighthouse-php.com/6/getting-started/installation.html (focus on: Defining Fields, Resolvers, the `@field` and `@guard` directives)
 - **Lighthouse schema basics** — https://lighthouse-php.com/6/the-basics/schema.html
+- **Laravel authentication — guards & `Auth::viaRequest`** — https://laravel.com/docs/authentication#adding-custom-guards (the exact mechanism `AppServiceProvider` uses here)
 - **GraphQL over HTTP / how a GraphQL server actually works** — https://graphql.org/learn/serving-over-http/
 - **API gateway pattern** — https://microservices.io/patterns/apigateway.html (same one from Week 1 — revisit it now that you're building the thing it describes)
-- **Why JWTs let a gateway trust a token without calling the issuer for every request** — https://jwt.io/introduction (structure of a JWT, why a valid signature is enough)
+- **JWT structure & why a valid signature is enough to trust a token locally** — https://jwt.io/introduction
 - **Laravel HTTP Client** (what `NetworkHandler` wraps) — https://laravel.com/docs/http-client
 
 ## Rules

@@ -16,7 +16,7 @@ return [
     */
 
     'defaults' => [
-        'guard' => env('AUTH_GUARD', 'web'),
+        'guard' => env('AUTH_GUARD', 'api'),
         'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
     ],
 
@@ -41,6 +41,13 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+        ],
+
+        // Verifies the JWT booking-service issued, registered in
+        // AppServiceProvider::boot() via Auth::viaRequest('jwt-gateway', ...).
+        // No user provider needed — there's no local users table.
+        'api' => [
+            'driver' => 'jwt-gateway',
         ],
     ],
 

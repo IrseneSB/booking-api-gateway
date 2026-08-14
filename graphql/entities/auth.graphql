@@ -1,0 +1,28 @@
+type AuthUser {
+    id: String
+    uuid: String
+    email: String
+}
+
+type AuthPayload {
+    token: String!
+    user: AuthUser
+}
+
+extend type Mutation {
+    """
+    Proxies to booking-service POST /auth/signup — the working example.
+    SignIn is not implemented here; that's part of the assignment.
+    """
+    SignUp(email: String!, password: String!): AuthPayload!
+        @field(resolver: "AuthMutator@signUp")
+}
+
+extend type Query {
+    """
+    The caller identified by the bearer token on this request. Guarded —
+    requires a valid JWT. To get one for testing, sign in directly against
+    booking-service's REST /auth/signin (curl) until you build SignIn here.
+    """
+    Me: AuthUser! @guard @field(resolver: "AuthQuery@me")
+}
