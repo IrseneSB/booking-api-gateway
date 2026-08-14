@@ -2,6 +2,7 @@
 
 namespace App\GraphQL\Mutations;
 
+use App\Models\Resource;
 use App\Services\ResourceService;
 
 /**
@@ -20,12 +21,24 @@ final class ResourceMutator
         $this->resourceService = new ResourceService;
     }
 
-    public function create($_, array $args): array
+    /**
+     * Writes via REST, then reads the canonical row back through the
+     * local read model instead of hand-shaping the REST response into
+     * a Resource — same pattern as the real gateways' addDeliveryAddress:
+     * take the created id off the response, re-fetch it locally, return
+     * that. Keeps "what a Resource looks like" defined in exactly one
+     * place (the Eloquent model), not duplicated in every write path.
+     */
+    public function create($_, array $args): Resource
     {
-        return $this->resourceService->create([
+        $data = $this->resourceService->create([
             'name' => $args['name'],
             'type' => $args['type'],
             'capacity' => $args['capacity'],
         ]);
+
+        $resource = Resource::find($data['id'] ?? null);
+
+        return $resource;
     }
 }
