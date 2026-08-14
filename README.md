@@ -49,7 +49,7 @@ extend type Query {
 
 A resolver class is for when you need to do something beyond "look this up" — reshape a response, call another service, apply logic the query builder can't express. Plain lookups like this don't need one; that's the same reason the real gateways' simplest reads (`GetAccountTiers: [AccountTier!]! @all`, `GetSingleUser(uuid: String! @eq): UserMasked @first`) skip a resolver too.
 
-`SignUp` in `graphql/entities/auth.graphql` is the working example of the **write** path — see the Auth section below, same four-layer chain (resolver → Service → NetworkHandler → REST) as before.
+`CreateResource`, right below the two read fields in the same `resource.graphql`, is the working example of the **write** path for this same domain: `ResourceMutator@create` → `ResourceService@create` → `NetworkHandler` → `booking-service POST /resources`. `SignUp` in `auth.graphql` is the same chain applied to auth. Both exist so you can see, side by side, why a read gets a directive and a write gets a resolver — it's not that mutations always need more code, it's that a write is a state change booking-service has to own, and only booking-service can validate/persist it.
 
 Read the Resource files above, then the Auth ones below, before starting the assignment — that's the pattern you're extending for `Booking`, which has both reads (`ListBookings`, `GetBooking` — DB) and writes (`CreateBooking`, `UpdateBooking`, `CancelBooking` — REST).
 
@@ -99,6 +99,21 @@ mutation {
   }
 }
 ```
+
+`CreateResource` is the write-path counterpart to `ListResources` — it's `@guard`-protected, so set the `Authorization: Bearer <token>` header (from `SignUp` above, or `booking-service`'s REST `/auth/signin` directly) before running it:
+
+```graphql
+mutation {
+  CreateResource(name: "Room 4B", type: "room", capacity: 6) {
+    id
+    name
+    type
+    capacity
+  }
+}
+```
+
+Then confirm it shows up without a network round trip — `ListResources` reads straight from the same row `CreateResource` just wrote, since both ultimately touch the same `resources` table, one over REST and one over Eloquent.
 
 Then, once you've either used that `SignUp` token or signed in via `booking-service`'s REST `/auth/signin` directly (curl), set it as the `Authorization: Bearer <token>` header in GraphiQL and try:
 

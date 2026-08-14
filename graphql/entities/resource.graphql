@@ -5,3 +5,15 @@ extend type Query {
     "Get a single resource by id"
     GetResource(id: ID! @eq): Resource @find
 }
+
+extend type Mutation {
+    """
+    Proxies to booking-service POST /resources — the working example of
+    the write path (reads use directives above; writes use a resolver +
+    Service, same as SignUp in auth.graphql). Guarded because Week 4
+    required auth on resource-management routes, not just /bookings/*.
+    """
+    CreateResource(name: String!, type: String!, capacity: Int!): Resource!
+        @guard
+        @field(resolver: "ResourceMutator@create")
+}
