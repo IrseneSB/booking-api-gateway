@@ -43,11 +43,11 @@ return [
             'provider' => 'users',
         ],
 
-        // Verifies the JWT booking-service issued, registered in
-        // AppServiceProvider::boot() via Auth::viaRequest('jwt-gateway', ...).
-        // No user provider needed — there's no local users table.
+        // Registered in AuthServiceProvider::boot() via Auth::extend('custom', ...).
+        // No user provider — there's no local users table, the guard asks
+        // booking-service's GET /auth/me who the token belongs to.
         'api' => [
-            'driver' => 'jwt-gateway',
+            'driver' => 'custom',
         ],
     ],
 

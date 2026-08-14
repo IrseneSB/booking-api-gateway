@@ -32,4 +32,16 @@ class AuthService
     // signIn() is intentionally left out — that's part of the assignment.
     // It's the same shape as signUp(): post to booking-service's
     // POST /auth/signin and return the response.
+
+    /**
+     * Used by AuthServiceProvider's guard to resolve the caller for the
+     * current request's bearer token. Requires booking-service to expose
+     * a GET /auth/me protected by the same JWT middleware guarding
+     * /bookings/* — add one if your fork doesn't have it yet, it's a
+     * couple of lines given the middleware already computes req.user.
+     */
+    public function authUser()
+    {
+        return $this->network->get('/auth/me')['data'];
+    }
 }

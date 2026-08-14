@@ -10,9 +10,9 @@
 
 This is **not** a "learn PHP" assignment. You are not expected to come out of this able to write Laravel from scratch. What you need to understand is the **contract between layers**: a client sends a GraphQL query, the gateway resolves it, and somewhere underneath, a REST call goes out to `booking-service` (the Bun.js API you built and secured in Weeks 2–4) and a JSON response comes back. Everything in this repo exists to make that one round trip legible.
 
-Before writing anything, read `README.md` in full, including the "Auth — how `@guard` actually works here" section, and walk through these files in order: `resource.graphql` → `ResourceQuery.php` → `ResourceService.php` → `NetworkHandler.php`, then `auth.graphql` → `AuthMutator.php` → `AuthQuery.php` → `AppServiceProvider.php`. Run the working examples in GraphiQL — `ListResources`, `SignUp`, and `Me` (with and without a token) — against your own `booking-service` instance. Once you can explain what happens between you pressing "run" in GraphiQL and a row coming back from `booking-service`'s database — and separately, what happens when `@guard` rejects an unauthenticated `Me` call before your resolver even runs — you're ready to start.
+Before writing anything, read `README.md` in full, including the "Auth — how `@guard` actually works here" section, and walk through these files in order: `resource.graphql` → `ResourceQuery.php` → `ResourceService.php` → `NetworkHandler.php`, then `auth.graphql` → `AuthMutator.php` → `AuthQuery.php` → `AuthService.php::authUser()` → `AuthServiceProvider.php`. Run the working examples in GraphiQL — `ListResources`, `SignUp`, and `Me` (with and without a token) — against your own `booking-service` instance. Once you can explain what happens between you pressing "run" in GraphiQL and a row coming back from `booking-service`'s database — and separately, what happens when `@guard` rejects an unauthenticated `Me` call before your resolver even runs — you're ready to start.
 
-Your `booking-service` fork already has its own auth (`/auth/signup`, `/auth/signin`, JWT-protected `/bookings/*`) from Week 4 — there is no separate `auth-service` here. The gateway doesn't issue tokens or own a users table; it verifies the same JWT `booking-service` signs (shared `JWT_SECRET`) so `@guard` can genuinely reject bad requests, and it also forwards that token on to `booking-service` for every downstream call, which independently enforces its own rules. See "Note on auth" below for why there's no separate service.
+Your `booking-service` fork already has its own auth (`/auth/signup`, `/auth/signin`, JWT-protected `/bookings/*`) from Week 4 — there is no separate `auth-service` here. The gateway doesn't issue tokens, doesn't own a users table, and doesn't verify the JWT itself: `@guard` works by asking `booking-service`'s own `GET /auth/me` who the token belongs to, exactly the way the real gateways ask a shared auth-service. `NetworkHandler` also forwards that same token on to `booking-service` for every downstream Booking call, which independently enforces its own rules. See "Note on auth" below for why there's no separate service.
 
 ## What you're building
 
@@ -41,7 +41,7 @@ You do not need to touch `booking-service` itself — if your Week 3/4 booking-s
 
 **Service** — add `app/Services/BookingService.php`. One method per downstream endpoint, same shape as `ResourceService`. This class knows REST paths and payload shapes; it must not contain validation or business logic — that already lives in `booking-service`. `booking-service`'s `src/common/HttpResponse.ts` wraps every success response as `{ success, message, data }` — unwrap `['data']` in the Service method, the same way `ResourceService@list`/`find` and `AuthService@signUp` already do, so your resolvers never see the envelope.
 
-**Auth** — extend `app/Services/AuthService.php` with `signIn()`, and `app/GraphQL/Mutations/AuthMutator.php` with a `signIn()` resolver, mirroring `signUp()`. `NetworkHandler` already forwards whatever bearer token the client sends to `booking-service` on every request — you don't need to touch it.
+**Auth** — extend `app/Services/AuthService.php` with `signIn()`, and `app/GraphQL/Mutations/AuthMutator.php` with a `signIn()` resolver, mirroring `signUp()`. `NetworkHandler` already forwards whatever bearer token the client sends to `booking-service` on every request — you don't need to touch it. If `Me` returns `Unauthenticated` even with a token you know is valid, check that your `booking-service` fork actually has a `GET /auth/me` route — see "Note on auth" below.
 
 **Resolvers** — add `app/GraphQL/Queries/BookingQuery.php` and `app/GraphQL/Mutations/BookingMutator.php`. Each method: take `$args`, call the Service, return data shaped to match your GraphQL type. Wrap failures in `GraphQLException` where a clean client-facing error message matters (e.g. booking not found, overlapping booking) rather than letting a raw REST error leak through.
 
@@ -51,7 +51,9 @@ You do not need to touch `booking-service` itself — if your Week 3/4 booking-s
 
 ## Note on auth
 
-You might expect a separate `auth-service` at this point — the real Greep gateways do call a shared one. We're not doing that here: your `booking-service` fork already owns its own auth (its own JWT secret, its own users table), so there's nothing shared to centralize yet. Splitting auth into its own service only pays off once multiple services need to trust the *same* identity — that's a future assignment. For now, the gateway verifies the same token `booking-service` issues (so `@guard` works locally, without a round trip) and also forwards it downstream (so `booking-service` still enforces its own rules independently — defense in depth, not redundancy for its own sake).
+You might expect a separate `auth-service` at this point — the real Greep gateways do call a shared one. We're not doing that here: your `booking-service` fork already owns its own auth (its own JWT secret, its own users table), so there's nothing shared to centralize yet. Splitting auth into its own service only pays off once multiple services need to trust the *same* identity — that's a future assignment.
+
+What *is* the same as the real gateways is the mechanism: the gateway asks the service that owns identity "who is this?" (`GET /auth/me`) rather than verifying the token itself. If your `booking-service` doesn't have that route, add it — it's a thin wrapper around the same JWT middleware already protecting `/bookings/*`, just returning `req.user` instead of calling `next()`. One difference from the real gateways worth naming: they cache a local read-only copy of the user table so most requests don't need the round trip at all; this skeleton always asks `booking-service` (cached 60s in `AuthServiceProvider`), which is simpler but means the gateway is down if `booking-service` is down. That trade-off is worth being able to explain, not just accept.
 
 ## Deliverables
 
@@ -69,11 +71,12 @@ You might expect a separate `auth-service` at this point — the real Greep gate
 
 - **Lighthouse docs** — https://lighthouse-php.com/6/getting-started/installation.html (focus on: Defining Fields, Resolvers, the `@field` and `@guard` directives)
 - **Lighthouse schema basics** — https://lighthouse-php.com/6/the-basics/schema.html
-- **Laravel authentication — guards & `Auth::viaRequest`** — https://laravel.com/docs/authentication#adding-custom-guards (the exact mechanism `AppServiceProvider` uses here)
+- **Laravel authentication — writing a custom guard** — https://laravel.com/docs/authentication#adding-custom-guards (the exact mechanism `AuthServiceProvider` uses here, via `Illuminate\Auth\RequestGuard`)
 - **GraphQL over HTTP / how a GraphQL server actually works** — https://graphql.org/learn/serving-over-http/
 - **API gateway pattern** — https://microservices.io/patterns/apigateway.html (same one from Week 1 — revisit it now that you're building the thing it describes)
-- **JWT structure & why a valid signature is enough to trust a token locally** — https://jwt.io/introduction
+- **Why delegate identity to the service that owns it, instead of verifying tokens everywhere** — https://microservices.io/patterns/security/access-token.html
 - **Laravel HTTP Client** (what `NetworkHandler` wraps) — https://laravel.com/docs/http-client
+- **Laravel Cache facade** (what `AuthServiceProvider` uses to avoid hitting `/auth/me` on every request) — https://laravel.com/docs/cache
 
 ## Rules
 

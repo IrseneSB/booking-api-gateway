@@ -41,14 +41,15 @@ Read these four files in order before starting the assignment — that's the pat
 
 ## Auth — how `@guard` actually works here
 
-Your `booking-service` fork issues its own JWTs (Week 4). This gateway doesn't have a users table and doesn't issue tokens — it **verifies the same JWT** `booking-service` signs, using a shared `JWT_SECRET`, so Lighthouse's `@guard` directive can genuinely reject unauthenticated requests instead of being a no-op.
+This mirrors exactly how the real gateways (`user-api-gateway`, `pos-api-gateway`, `admin-api-gateway`) do it: **the gateway never verifies a token itself.** It asks whichever service owns identity "who is this?" and trusts the answer. In production that's a shared auth-service; here, `booking-service` owns its own auth, so it plays that role.
 
-- `app/Providers/AppServiceProvider.php` registers a stateless guard via `Auth::viaRequest('jwt-gateway', ...)`: it reads the bearer token off the request, decodes it with `firebase/php-jwt` against `JWT_SECRET`, and returns an `App\Models\GatewayUser` (or `null` if missing/invalid/expired).
-- `config/auth.php` wires that up as the `api` guard and makes it the default, so Lighthouse's `@guard` (which falls back to the default guard when `config/lighthouse.php`'s `guards` is `null`) uses it automatically.
-- `graphql/entities/auth.graphql`'s `Me` query is `@guard`-protected and is the proof this works: call it without a token and get an `Unauthenticated` GraphQL error; call it with a valid `booking-service` JWT and get the decoded identity back.
+- `app/Services/AuthService.php::authUser()` calls `booking-service`'s `GET /auth/me` — the same endpoint the client would hit directly, protected by the same JWT middleware guarding `/bookings/*`. If your `booking-service` fork doesn't have this route yet, add it; the middleware already computes `req.user`, so it's a couple of lines to return it.
+- `app/Providers/AuthServiceProvider.php` registers a `custom` guard via `Auth::extend()` + `Illuminate\Auth\RequestGuard` (the exact pattern the real gateways use, right down to the class): its callback pulls the bearer token off the request, calls `authUser()` (cached 60s so a burst of requests from one client doesn't hammer `booking-service`), and returns an `App\Models\GatewayUser` built from the response — or `null` if there's no token, or `booking-service` rejects it.
+- `config/auth.php` wires that as the `api` guard and makes it the default, so Lighthouse's `@guard` (which falls back to the default guard when `config/lighthouse.php`'s `guards` is `null`) uses it automatically.
+- `graphql/entities/auth.graphql`'s `Me` query is `@guard`-protected and is the proof this works: call it without a token and get an `Unauthenticated` GraphQL error; call it with a valid token and get the identity `booking-service` returned back.
 - `SignUp` is implemented and proxies to `booking-service POST /auth/signup`. `SignIn` is **not** — that's part of the assignment.
 
-Set `JWT_SECRET` in `.env` to the exact value your `booking-service` fork uses to sign tokens, or `@guard`/`Me` will reject every token as invalid.
+One simplification versus the real gateways: they keep a local read-only replica of the user table (an Eloquent model) so the guard doesn't need a network round trip on every request beyond the cache window. This skeleton skips that — `GatewayUser` is built directly from `authUser()`'s response, no local DB. That's a reasonable thing to point out is missing if you want to go further.
 
 ## Setup
 
@@ -58,7 +59,7 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Set `BOOKING_SERVICE_URL` and `JWT_SECRET` in `.env` (see above), then:
+Set `BOOKING_SERVICE_URL` in `.env` (see above), then:
 
 ```bash
 php artisan serve
