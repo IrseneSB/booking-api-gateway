@@ -1,15 +1,16 @@
 # Booking API Gateway (skeleton)
 
-A Laravel + [Lighthouse](https://lighthouse-php.com) GraphQL gateway that sits in front of `booking-service` (the Bun.js REST API from the earlier assignments). Its only job is to translate GraphQL queries/mutations into REST calls and shape the response — it holds no booking business logic of its own.
+A Laravel + [Lighthouse](https://lighthouse-php.com) GraphQL gateway that sits in front of `booking-service` (the Bun.js REST API from the earlier assignments). It holds no booking business logic of its own — it either reads `booking-service`'s database directly or forwards a REST call to it.
 
 ## Structure
 
 ```
 app/
   GraphQL/
-    Queries/       # one class per domain, resolver methods only
-    Mutations/      # same, for writes
-  Services/         # one class per downstream domain, wraps NetworkHandler
+    Queries/       # resolver classes — only for queries @all/@find/@paginate can't express
+    Mutations/      # one class per domain, resolver methods for writes
+  Models/           # read-only Eloquent models, one per downstream table
+  Services/         # one class per domain that needs a REST write, wraps NetworkHandler
   Datasource/
     NetworkHandler.php   # generic REST client (auth header, GET/POST/PUT/PATCH/DELETE)
   Exceptions/
@@ -26,18 +27,31 @@ graphql/
 
 `types/` holds plain type definitions; `entities/` holds the `extend type Query`/`extend type Mutation` fields that resolve them. Keeping them separate is the convention the real gateways use — it means you can see everything queryable/mutable in `entities/` without wading through type shapes.
 
-**The contract between layers is fixed:** a GraphQL resolver never calls `Http::` directly — it calls a `Service`, which calls `NetworkHandler`, which calls `booking-service`. This is the same layering used in the real gateways (`user-api-gateway`, `pos-api-gateway`, `admin-api-gateway`).
+## Reads vs writes — the rule that matters most here
 
-## What's already wired up (read this first)
+This is the one thing that trips people up coming from a "gateway just proxies REST" mental model, so it gets its own section before anything else:
 
-`ListResources` / `GetResource` in `graphql/entities/resource.graphql` are a complete, working example of the full chain:
+**Queries (reads) go straight to `booking-service`'s database. Mutations (writes) go through its REST API.** The only exception is `Me`, which calls `booking-service`'s `GET /auth/me` — identity can't be read from a local DB table because each `booking-service` fork's users table has whatever shape that student chose in Week 4, there's nothing standardized to model. Every other read has a fixed, known shape (`resources`, `bookings` — the entities from the Week 3 team assignment), so those are read directly.
 
-1. `graphql/entities/resource.graphql` — declares the `Resource` type and the two query fields, pointing each at a resolver with `@field(resolver: "ResourceQuery@method")`.
-2. `app/GraphQL/Queries/ResourceQuery.php` — the resolver. Takes GraphQL args, calls the Service, returns data shaped to match the GraphQL type.
-3. `app/Services/ResourceService.php` — one method per downstream endpoint (`GET /resources`, `GET /resources/:id`). No business logic — just request shaping.
-4. `app/Datasource/NetworkHandler.php` — the shared REST client. Forwards the caller's bearer token, throws `GraphQLException` on a failed response.
+This is the same split the real gateways use (see `INTERN_ASSIGNMENT_2_ARCHITECTURE.md` from Week 1): "reads are served by the gateway itself... writes are sent through the broker to the owning microservice." There's no broker here, but the principle is identical — a read is just a query against data that already exists; involving the network and the owning service's business logic is only necessary when something is actually changing.
 
-Read these four files in order before starting the assignment — that's the pattern you're extending.
+`ListResources` / `GetResource` in `graphql/entities/resource.graphql` are the working example of the **read** path — and for a plain read like this, there's no resolver class at all:
+
+```graphql
+extend type Query {
+    ListResources(type: String @eq): [Resource!]! @all
+    GetResource(id: ID! @eq): Resource @find
+}
+```
+
+1. `graphql/entities/resource.graphql` — declares the two query fields directly against the `Resource` type, using Lighthouse's built-in `@all`/`@find`/`@eq` directives instead of a resolver. `@all` runs `Resource::all()` (filtered by `@eq` on `type` when given); `@find` runs `Resource::where('id', ...)->first()`. Lighthouse infers the model from the field's return type (`Resource` → `App\Models\Resource`, its default namespace).
+2. `app/Models/Resource.php` — an Eloquent model on the `booking` DB connection (`config/database.php`), pointed at `booking-service`'s Postgres. Uses `ReadOnlyTrait` (`michaelachrisco/readonly`) so `save()`/`delete()`/etc. throw — this model exists to read, and only to read.
+
+A resolver class is for when you need to do something beyond "look this up" — reshape a response, call another service, apply logic the query builder can't express. Plain lookups like this don't need one; that's the same reason the real gateways' simplest reads (`GetAccountTiers: [AccountTier!]! @all`, `GetSingleUser(uuid: String! @eq): UserMasked @first`) skip a resolver too.
+
+`SignUp` in `graphql/entities/auth.graphql` is the working example of the **write** path — see the Auth section below, same four-layer chain (resolver → Service → NetworkHandler → REST) as before.
+
+Read the Resource files above, then the Auth ones below, before starting the assignment — that's the pattern you're extending for `Booking`, which has both reads (`ListBookings`, `GetBooking` — DB) and writes (`CreateBooking`, `UpdateBooking`, `CancelBooking` — REST).
 
 ## Auth — how `@guard` actually works here
 
@@ -49,7 +63,7 @@ This mirrors exactly how the real gateways (`user-api-gateway`, `pos-api-gateway
 - `graphql/entities/auth.graphql`'s `Me` query is `@guard`-protected and is the proof this works: call it without a token and get an `Unauthenticated` GraphQL error; call it with a valid token and get the identity `booking-service` returned back.
 - `SignUp` is implemented and proxies to `booking-service POST /auth/signup`. `SignIn` is **not** — that's part of the assignment.
 
-One simplification versus the real gateways: they keep a local read-only replica of the user table (an Eloquent model) so the guard doesn't need a network round trip on every request beyond the cache window. This skeleton skips that — `GatewayUser` is built directly from `authUser()`'s response, no local DB. That's a reasonable thing to point out is missing if you want to go further.
+One difference from the real gateways worth naming: after their `authUser()` call, they load the full user profile from a **local** read-only Eloquent model (`User::query()->where('id', ...)->first()`), because a shared auth-service's user table has one fixed, known shape across the whole platform. That's the same reads-go-to-the-DB principle `Resource` demonstrates above. It doesn't apply to `Me` here, because each `booking-service` fork's users table has whatever shape that student chose in Week 4 — there's no standardized schema to build a shared read model against. So `GatewayUser` is built directly from whatever `authUser()`'s REST response returns, without a matching local model. If your own users table does have a predictable shape, building `App\Models\User` the same way `Resource` is built (and having `GatewayUser` load from it after `authUser()` confirms the token) is a legitimate way to go further.
 
 ## Setup
 
@@ -59,7 +73,7 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Set `BOOKING_SERVICE_URL` in `.env` (see above), then:
+Set `BOOKING_SERVICE_URL` **and** the `BOOKING_DB_*` variables in `.env` (see above) — `BOOKING_SERVICE_URL` is used for writes and `/auth/me`; `BOOKING_DB_*` must point at the same Postgres database your `booking-service` fork's TypeORM migrations ran against, since `ListResources`/`GetResource` read it directly. Then:
 
 ```bash
 php artisan serve

@@ -1,9 +1,7 @@
 extend type Query {
     "List bookable resources, optionally filtered by type"
-    ListResources(type: String): [Resource!]!
-        @field(resolver: "ResourceQuery@listResources")
+    ListResources(type: String @eq): [Resource!]! @all
 
     "Get a single resource by id"
-    GetResource(id: ID!): Resource!
-        @field(resolver: "ResourceQuery@getResource")
+    GetResource(id: ID! @eq): Resource @find
 }

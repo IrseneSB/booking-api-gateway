@@ -114,6 +114,25 @@ return [
             // 'trust_server_certificate' => env('DB_TRUST_SERVER_CERTIFICATE', 'false'),
         ],
 
+        // Read-only access to booking-service's own Postgres database.
+        // Reads (ListResources, GetResource, ...) query this connection
+        // directly via Eloquent instead of going through booking-service's
+        // REST API — same split the real gateways use: reads hit the
+        // service's DB directly, writes go through REST/the broker.
+        'booking' => [
+            'driver' => 'pgsql',
+            'host' => env('BOOKING_DB_HOST', '127.0.0.1'),
+            'port' => env('BOOKING_DB_PORT', '5432'),
+            'database' => env('BOOKING_DB_DATABASE', 'booking_service'),
+            'username' => env('BOOKING_DB_USERNAME', 'postgres'),
+            'password' => env('BOOKING_DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => env('BOOKING_DB_SCHEMA', 'public'),
+            'sslmode' => env('BOOKING_DB_SSLMODE', 'prefer'),
+        ],
+
     ],
 
     /*

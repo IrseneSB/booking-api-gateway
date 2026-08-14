@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b9ccfe08c57936b13ebfdf1b707d163d",
+    "content-hash": "8abf445f9ffdc4dbcf9b9b1ad0ab2e46",
     "packages": [
         {
             "name": "brick/math",
@@ -2135,6 +2135,55 @@
                 }
             ],
             "time": "2026-03-08T20:05:35+00:00"
+        },
+        {
+            "name": "michaelachrisco/readonly",
+            "version": "v1.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/michaelachrisco/ReadOnlyTraitLaravel.git",
+                "reference": "c4bdd4581172319e88f2163e55d21b1772e43410"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/michaelachrisco/ReadOnlyTraitLaravel/zipball/c4bdd4581172319e88f2163e55d21b1772e43410",
+                "reference": "c4bdd4581172319e88f2163e55d21b1772e43410",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=7.0.0"
+            },
+            "require-dev": {
+                "illuminate/database": "=11.1.0",
+                "kahlan/kahlan": "^5.2.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "MichaelAChrisco\\ReadOnly\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Michael Chrisco",
+                    "email": "michaelachrisco@gmail.com"
+                }
+            ],
+            "description": "Readonly Models for Laravel 5+",
+            "keywords": [
+                "Read-Only",
+                "eloquent",
+                "laravel"
+            ],
+            "support": {
+                "issues": "https://github.com/michaelachrisco/ReadOnlyTraitLaravel/issues",
+                "source": "https://github.com/michaelachrisco/ReadOnlyTraitLaravel/tree/v1.1.0"
+            },
+            "time": "2025-11-21T00:31:31+00:00"
         },
         {
             "name": "monolog/monolog",
