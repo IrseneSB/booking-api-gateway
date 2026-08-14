@@ -1,0 +1,8 @@
+type Query
+type Mutation
+
+"A datetime string, e.g. `2026-08-14T13:43:32Z`."
+scalar DateTime
+    @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\DateTime")
+
+#import entities/*.graphql

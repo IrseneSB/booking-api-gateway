@@ -1,0 +1,19 @@
+type Resource {
+    id: ID!
+    uuid: String!
+    name: String!
+    type: String!
+    capacity: Int!
+    created_at: DateTime!
+    updated_at: DateTime!
+}
+
+extend type Query {
+    "List bookable resources, optionally filtered by type"
+    ListResources(type: String): [Resource!]!
+        @field(resolver: "ResourceQuery@listResources")
+
+    "Get a single resource by id"
+    GetResource(id: ID!): Resource!
+        @field(resolver: "ResourceQuery@getResource")
+}
