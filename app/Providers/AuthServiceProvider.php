@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use App\Exceptions\GraphQLException;
-use App\Models\GatewayUser;
+use App\Models\User;
 use App\Services\AuthService;
 use Illuminate\Auth\RequestGuard;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +18,11 @@ use Illuminate\Support\ServiceProvider;
  * auth, so it plays that role — AuthService::authUser() calls its
  * GET /auth/me, which is protected by the same JWT middleware guarding
  * /bookings/*.
+ *
+ * Also mirrors the real gateways in how little that REST call does: it
+ * only resolves *which* user the token belongs to. The actual User object
+ * returned to Auth::user() is then loaded locally via Eloquent — same
+ * split as App\Models\Resource, just for one row instead of a list.
  */
 class AuthServiceProvider extends ServiceProvider
 {
@@ -49,11 +54,11 @@ class AuthServiceProvider extends ServiceProvider
                     return null;
                 }
 
-                if (empty($response)) {
+                if (empty($response['id'])) {
                     return null;
                 }
 
-                return new GatewayUser($response);
+                return User::find($response['id']);
             }, $app['request']);
         });
     }

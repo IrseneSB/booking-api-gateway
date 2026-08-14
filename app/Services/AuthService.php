@@ -34,11 +34,14 @@ class AuthService
     // POST /auth/signin and return the response.
 
     /**
-     * Used by AuthServiceProvider's guard to resolve the caller for the
-     * current request's bearer token. Requires booking-service to expose
-     * a GET /auth/me protected by the same JWT middleware guarding
-     * /bookings/* — add one if your fork doesn't have it yet, it's a
-     * couple of lines given the middleware already computes req.user.
+     * Used by AuthServiceProvider's guard to resolve who the current
+     * request's bearer token belongs to. Only the `id` in the response
+     * actually matters — the guard loads the real User locally via
+     * Eloquent afterward, same split as Resource. Requires booking-service
+     * to expose a GET /auth/me protected by the same JWT middleware
+     * guarding /bookings/* — add one if your fork doesn't have it yet,
+     * it's a couple of lines given the middleware already computes
+     * req.user.
      */
     public function authUser()
     {
