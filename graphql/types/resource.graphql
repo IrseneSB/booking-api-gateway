@@ -1,0 +1,9 @@
+type Resource {
+    id: ID!
+    uuid: String!
+    name: String!
+    type: String!
+    capacity: Int!
+    created_at: DateTime!
+    updated_at: DateTime!
+}

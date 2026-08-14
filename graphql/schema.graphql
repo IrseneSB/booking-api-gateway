@@ -5,4 +5,5 @@ type Mutation
 scalar DateTime
     @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\DateTime")
 
+#import types/*.graphql
 #import entities/*.graphql

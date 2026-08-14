@@ -37,7 +37,7 @@ You do not need to touch `booking-service` itself — if your Week 3/4 booking-s
 
 ## Requirements
 
-**Schema** — add `graphql/entities/booking.graphql`. Define a `Booking` type matching the entity from the booking-service assignment (`id`, `uuid`, `resource_id`, `user_id`, `start_time`, `end_time`, `status`, `created_at`, `updated_at` — note `booked_by` became `user_id` in Week 4), plus every query/mutation field from the table above with proper argument types and `@guard` where noted.
+**Schema** — add `graphql/types/booking.graphql` with a `Booking` type matching the entity from the booking-service assignment (`id`, `uuid`, `resource_id`, `user_id`, `start_time`, `end_time`, `status`, `created_at`, `updated_at` — note `booked_by` became `user_id` in Week 4), and `graphql/entities/booking.graphql` with every query/mutation field from the table above (with proper argument types and `@guard` where noted) — same `types/` vs `entities/` split as `resource.graphql`/`auth.graphql`.
 
 **Service** — add `app/Services/BookingService.php`. One method per downstream endpoint, same shape as `ResourceService`. This class knows REST paths and payload shapes; it must not contain validation or business logic — that already lives in `booking-service`.
 

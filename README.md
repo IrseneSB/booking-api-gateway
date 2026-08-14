@@ -15,11 +15,16 @@ app/
   Exceptions/
     GraphQLException.php # thrown by Services/NetworkHandler on a failed downstream call
 graphql/
-  schema.graphql          # root file, #imports everything in entities/
+  schema.graphql          # root file, #imports types/ then entities/
+  types/
+    resource.graphql      # the Resource type
+    auth.graphql           # the AuthUser / AuthPayload types
   entities/
-    resource.graphql      # working example: Resource type + ListResources/GetResource
-    auth.graphql           # working example: SignUp + guarded Me query
+    resource.graphql      # working example: ListResources/GetResource fields + resolvers
+    auth.graphql           # working example: SignUp mutation + guarded Me query
 ```
+
+`types/` holds plain type definitions; `entities/` holds the `extend type Query`/`extend type Mutation` fields that resolve them. Keeping them separate is the convention the real gateways use — it means you can see everything queryable/mutable in `entities/` without wading through type shapes.
 
 **The contract between layers is fixed:** a GraphQL resolver never calls `Http::` directly — it calls a `Service`, which calls `NetworkHandler`, which calls `booking-service`. This is the same layering used in the real gateways (`user-api-gateway`, `pos-api-gateway`, `admin-api-gateway`).
 
