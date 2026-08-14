@@ -19,13 +19,18 @@ class ResourceService
         $this->network = new NetworkHandler(env('BOOKING_SERVICE_URL'));
     }
 
+    /**
+     * booking-service wraps every success response as
+     * { success, message, data } (see its src/common/HttpResponse.ts) —
+     * unwrap here so callers only ever deal with the actual payload.
+     */
     public function list(array $query = [])
     {
-        return $this->network->get('/resources', $query);
+        return $this->network->get('/resources', $query)['data'];
     }
 
     public function find(string $id)
     {
-        return $this->network->get("/resources/{$id}");
+        return $this->network->get("/resources/{$id}")['data'];
     }
 }

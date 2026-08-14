@@ -19,9 +19,14 @@ class AuthService
         $this->network = new NetworkHandler(env('BOOKING_SERVICE_URL'));
     }
 
+    /**
+     * booking-service wraps every success response as
+     * { success, message, data } (see its src/common/HttpResponse.ts) —
+     * unwrap here so callers only ever deal with the actual payload.
+     */
     public function signUp(array $data)
     {
-        return $this->network->post('/auth/signup', $data);
+        return $this->network->post('/auth/signup', $data)['data'];
     }
 
     // signIn() is intentionally left out — that's part of the assignment.
