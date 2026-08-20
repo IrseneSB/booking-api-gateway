@@ -1,0 +1,27 @@
+extend type Query {
+    ListBookings(
+        resource_id: ID @eq
+        status: BookingStatus @eq
+        from: DateTime @where(key: "end_time", operator: ">=")
+        to: DateTime @where(key: "start_time", operator: "<=")
+    ): [Booking!]! @guard @all
+
+    GetBooking(id: ID! @eq): Booking @guard @find
+
+    CheckAvailability(type: String!, from: DateTime!, to: DateTime!): [Resource!]!
+        @field(resolver: "BookingQuery@checkAvailability")
+}
+
+extend type Mutation {
+    CreateBooking(resource_id: ID!, start_time: DateTime!, end_time: DateTime!): Booking!
+        @guard
+        @field(resolver: "BookingMutator@create")
+
+    UpdateBooking(id: ID!, start_time: DateTime, end_time: DateTime): Booking!
+        @guard
+        @field(resolver: "BookingMutator@update")
+
+    CancelBooking(id: ID!): Booking!
+        @guard
+        @field(resolver: "BookingMutator@cancel")
+}
