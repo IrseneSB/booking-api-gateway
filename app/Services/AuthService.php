@@ -29,9 +29,14 @@ class AuthService
         return $this->network->post('/auth/signup', $data)['data'];
     }
 
-    // signIn() is intentionally left out — that's part of the assignment.
-    // It's the same shape as signUp(): post to booking-service's
-    // POST /auth/signin and return the response.
+    /**
+     * Same shape as signUp() — proxies to booking-service's
+     * POST /auth/signin and unwraps the response envelope.
+     */
+    public function signIn(array $data)
+    {
+        return $this->network->post('/auth/signin', $data)['data'];
+    }
 
     /**
      * Used by AuthServiceProvider's guard to resolve who the current

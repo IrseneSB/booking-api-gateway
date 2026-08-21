@@ -1,0 +1,16 @@
+enum BookingStatus {
+    confirmed
+    cancelled
+}
+
+type Booking {
+    id: ID!
+    uuid: String!
+    resource_id: ID!
+    user_id: ID!
+    start_time: DateTime!
+    end_time: DateTime!
+    status: BookingStatus!
+    created_at: DateTime!
+    updated_at: DateTime!
+}
